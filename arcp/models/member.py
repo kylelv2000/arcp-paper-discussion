@@ -1,3 +1,5 @@
+from uuid import uuid4
+
 from arcp.extensions import db
 from arcp.public_profiles import CAT_STYLES
 
@@ -25,6 +27,18 @@ class Member(db.Model):
     avatar = db.Column(db.Integer)
     topic = db.Column(db.String(100), nullable=False, default='', server_default='')
     homepage = db.Column(db.String(2048), nullable=False, default='', server_default='')
+
+    # 同一编号被重新分配时，旧表单也不能覆盖新成员。
+    profile_version = db.Column(db.String(32), nullable=False, default=lambda: uuid4().hex,
+                                onupdate=lambda: uuid4().hex)
+
+    def save_profile(self, version, **fields):
+        """只在表单版本仍然有效时更新，避免检查与提交之间的并发覆盖。"""
+        if not version or version != self.profile_version:
+            return False
+        return Member.query.filter_by(id=self.id, profile_version=version).update(
+            fields, synchronize_session=False
+        ) == 1
 
     @property
     def avatar_style(self):

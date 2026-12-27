@@ -164,6 +164,8 @@ class GroupPagesTest(unittest.TestCase):
                 self.assertIn('EMNLP 2026', entry)
                 self.assertIn('<p>' + first + ',', entry)
                 self.assertIn(f'href="https://github.com/{repo}"', entry)
+                self.assertIn('>论文 ↗</a>', entry)
+                self.assertNotIn('<small>', entry.split('class="work-links">', 1)[1])
 
     def test_friends_and_teachers(self):
         page = self.client.get('/about').text

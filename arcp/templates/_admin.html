@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}{{ section_title }} · 管理后台 · 未来史学派{% endblock %}
+{% block content %}
+<div class="admin-area">
+    <div class="section-heading">
+        <h1>管理后台</h1><span class="rule"></span>
+        {% block tools %}{% endblock %}
+    </div>
+    <nav class="admin-tabs" aria-label="管理分区">
+        {% for endpoint, title, icon in [('admin.admin_dashboard','论文安排','calendar'), ('publications.manage','论文发表','books'), ('admin.internal','内部信息','cat')] %}
+        <a data-admin href="{{ url_for(endpoint) }}"{% if request.endpoint == endpoint %} aria-current="page"{% endif %}>
+            <img src="{{ url_for('static', filename='img/' ~ icon ~ '.svg') }}" alt="" width="24" height="24">{{ title }}
+        </a>
+        {% endfor %}
+    </nav>
+    {% block panel %}{% endblock %}
+</div>
+{% endblock %}

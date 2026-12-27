@@ -52,6 +52,7 @@ function mountList(list, saved) {
     const query = list.querySelector('#search');
     const category = list.querySelector('#category');
     const rows = [...list.querySelectorAll('.paper-row')];
+    const labels = new Map([...speaker.options].map(o => [o.value, o.text]));
     const filters = list.querySelectorAll('[data-filter]');
     const count = document.getElementById('count');
     let pending = saved?.pending || false;
@@ -68,9 +69,10 @@ function mountList(list, saved) {
         const term = query?.value.trim().toLowerCase() || '';
         let visible = 0;
         for (const row of rows) {
-            const name = row.dataset.speaker;
+            const key = row.dataset.speakerKey || row.dataset.speaker;
+            const name = row.dataset.speaker + ' ' + labels.get(key);
             const title = row.querySelector('.paper-title').textContent;
-            row.hidden = (speaker.value && speaker.value !== name)
+            row.hidden = (speaker.value && speaker.value !== key)
                 || (category?.value && category.value !== row.dataset.category)
                 || (pending && row.dataset.pending !== '1')
                 || !(name + ' ' + title).toLowerCase().includes(term);
@@ -91,15 +93,19 @@ function mountList(list, saved) {
     query?.addEventListener('input', filterRows);
     category?.addEventListener('change', filterRows);
     if (query) {
-        const name = new URLSearchParams(location.search).get('speaker');
-        if (!saved && name && [...speaker.options].some(o => o.value === name)) speaker.value = name;
+        const params = new URLSearchParams(location.search);
+        const name = params.get('speaker');
+        if (!saved && name && !params.has('member_id')) {
+            const match = [...speaker.options].find(o => o.text === name);
+            if (match) speaker.value = match.value;
+        }
         list.querySelector('.history-strip')?.addEventListener('click', event => {
             const link = event.target.closest('a[href^="#paper-"]');
             if (!link) return;
             query.value = speaker.value = category.value = '';
             category.dispatchEvent(new Event('change'));
             speaker.dispatchEvent(new Event('change'));
-            if (name) history.replaceState(null, '', location.pathname);
+            if (name || params.has('member_id')) history.replaceState(null, '', location.pathname);
         });
     }
     filterRows();
@@ -202,7 +208,33 @@ function mountWorks(works, saved) {
     filterWorks();
 }
 
+function mountAdminList(list) {
+    const tools = list.querySelector('.admin-filters');
+    const search = tools.querySelector('input');
+    const buttons = tools.querySelectorAll('[data-status]');
+    const records = [...list.querySelectorAll('.admin-record')];
+    if (!records.length) return;
+    let status = '';
+    function filter() {
+        const term = search.value.trim().toLowerCase();
+        records.forEach(record => {
+            record.hidden = (status && record.dataset.state !== status)
+                || !record.textContent.toLowerCase().includes(term);
+        });
+        list.querySelector('.no-match').hidden = records.some(record => !record.hidden);
+    }
+    buttons.forEach(button => button.addEventListener('click', () => {
+        status = button.dataset.status;
+        buttons.forEach(other => other.setAttribute('aria-pressed', other === button));
+        filter();
+    }));
+    search.addEventListener('input', filter);
+    tools.hidden = false;
+}
+
 function mountPage(signal, saved) {
+    const adminList = document.querySelector('[data-admin-list]');
+    if (adminList) mountAdminList(adminList);
     const list = document.querySelector('[data-list]');
     if (list?.querySelector('#speaker')) mountList(list, saved);
     document.querySelectorAll('.pixel-picker').forEach(picker => enhancePicker(picker, signal));

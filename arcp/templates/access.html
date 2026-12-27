@@ -5,10 +5,10 @@
     <img src="{{ url_for('static', filename='img/cat.svg') }}" width="64" alt="">
     {% if token %}
     <h1>{{ member.name }} 的专属链接</h1>
-    <p>有效期 {{ days }} 天。持有链接的人可替该成员上传讲解 PDF、查看和操作个人报销，请仅私发给本人。离开此页后无法找回原链接。</p>
+    <p>有效期 {{ days }} 天。持有链接的人可修改该成员资料、上传讲解 PDF、查看和操作个人报销，请仅私发给本人。离开此页后无法找回原链接。</p>
     <input id="grant-url" value="{{ url_for('access.join') }}#{{ token }}" readonly aria-label="专属链接">
     <button class="action primary" data-copy="grant-url">复制专属链接</button>
-    <a href="{{ url_for('admin.admin_dashboard', _anchor='members') }}">返回成员管理</a>
+    <a href="{{ url_for('admin.internal') }}">返回成员管理</a>
     {% elif invalid %}
     <h1>专属链接无效或已过期</h1>
     <p>请重新申请登录链接或联系管理员。</p>

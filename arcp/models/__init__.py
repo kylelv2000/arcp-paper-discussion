@@ -5,3 +5,4 @@ from arcp.models.member import Member, MemberGrant, MemberSignIn, GRADE_CHOICES,
 from arcp.models.meeting import MeetingConfig, WEEKDAY_LABELS
 from arcp.models.notification import EmailConfig, EmailRecipient, SentNotification
 from arcp.models.reimbursement import ReimbursementAssignment, ReimbursementItem
+from arcp.models.site import SiteItem

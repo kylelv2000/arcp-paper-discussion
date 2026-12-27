@@ -2,13 +2,13 @@
 from datetime import date
 
 from flask import Blueprint, abort, flash, g, redirect, render_template, request, url_for
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm.exc import StaleDataError
 
 from arcp.extensions import db
-from arcp.models import Publication
+from arcp.models import Publication, SiteItem
 from arcp.publication_fields import parse_publication
-from arcp.publications import RESEARCH_TOPICS
 from arcp.routes.edits import check_version, edit_conflict, restore_revision
 
 publications_bp = Blueprint('publications', __name__, url_prefix='/publications')
@@ -23,7 +23,7 @@ def require_access():
 @publications_bp.get('/manage')
 def manage():
     query = Publication.query.options(db.joinedload(Publication.owner))
-    papers = query.order_by(Publication.id.desc()).all()
+    papers = query.order_by(Publication.year.desc(), Publication.id.desc()).all()
     return render_template('publication_manage.html', papers=papers)
 
 
@@ -43,6 +43,10 @@ def edit(id):
 def _form(paper=None):
     editing = paper is not None
     current_year = date.today().year
+    in_admin = g.is_admin and request.args.get('manage') == '1'
+    if request.method == 'POST':
+        db.session.execute(text('BEGIN IMMEDIATE'))
+    topics = SiteItem.names('topic')
     if request.method == 'POST':
         values = request.form
         if (request.files or set(values) - {'csrf_token', 'edit_version', 'restore', 'title',
@@ -57,7 +61,7 @@ def _form(paper=None):
                     abort(400)
                 restore_revision(paper)
             else:
-                data = parse_publication(values, current_year)
+                data = parse_publication(values, current_year, topics)
                 if not editing:
                     paper = Publication()
                     db.session.add(paper)
@@ -76,15 +80,17 @@ def _form(paper=None):
         else:
             if paper.visible:
                 flash('论文已更新。' if editing else '已添加到小组公开发表列表。', 'success')
+                if in_admin:
+                    return redirect(url_for('publications.manage', _anchor=f'entry-{paper.id}'))
                 return redirect(url_for('main.about', _anchor=f'work-{paper.id}'))
             flash('修改已保存，论文仍处于下架状态。', 'success')
-            return redirect(url_for('publications.manage'))
+            return redirect(url_for('publications.manage', _anchor=f'entry-{paper.id}'))
     if editing and (request.method == 'GET' or 'restore' in request.form):
         values = {key: getattr(paper, key) for key in ('title', 'year', 'venue', 'topic', 'url', 'code')}
         values['authors'] = ', '.join(paper.authors)
     elif request.method == 'GET':
         values = {'year': current_year}
-    return render_template('publication_form.html', paper=paper, values=values, topics=RESEARCH_TOPICS,
+    return render_template('publication_form.html', paper=paper, values=values, topics=topics, in_admin=in_admin,
                            current_year=current_year, editing=editing,
                            hidden_entry=editing and not paper.visible)
 

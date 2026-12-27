@@ -1,0 +1,69 @@
+{% set endpoint = url_for('admin.edit_site_item', kind=panel) %}
+{% macro identity(item) %}
+    {{ csrf() }}
+    <input type="hidden" name="id" value="{{ item.id }}">
+    <input type="hidden" name="edit_version" value="{{ item.edit_version }}">
+{% endmacro %}
+{% macro item_form(item=None) %}
+<form class="admin-form" method="post" action="{{ endpoint }}">
+    {% if item %}{{ identity(item) }}{% else %}{{ csrf() }}{% endif %}
+    <label>名称
+        <input name="name" value="{{ item.name if item else '' }}" maxlength="{{ 80 if panel == 'links' else 40 }}" required{% if item and item.is_default %} readonly{% endif %}>
+    </label>
+    {% if panel == 'links' %}
+    <label>网址<input name="url" type="url" maxlength="2048" value="{{ item.url if item else '' }}" placeholder="https://" required></label>
+    {% elif panel == 'category' %}
+    <fieldset class="tone-options">
+        <legend>标签颜色</legend>
+        {% for tone, label in tones.items() %}
+        <label data-tone="{{ tone }}" title="{{ label }}"><input type="radio" name="tone" value="{{ tone }}" aria-label="{{ label }}" required{% if (item and item.tone == tone) or (not item and loop.first) %} checked{% endif %}></label>
+        {% endfor %}
+    </fieldset>
+    {% endif %}
+    <button class="action primary" name="action" value="{{ 'save' if item else 'add' }}">{{ '保存修改' if item else '确认添加' }}</button>
+</form>
+{% endmacro %}
+{% if panel != 'links' %}
+<p class="muted">改名或合并会同步更新关联论文和可恢复的旧版本。{% if panel == 'category' %}「其他」是新排期的默认分类，可调整颜色。{% else %}计数包含已下架的论文。{% endif %}</p>
+{% endif %}
+<details class="admin-add" name="item">
+    <summary class="action primary">＋ 添加{{ panels[panel] }}</summary>
+    {{ item_form() }}
+</details>
+{% for item in items %}
+<article class="item-row">
+    <div class="item-info">
+        {% if panel == 'links' %}
+        <div><a href="{{ item.url }}" rel="noopener noreferrer" target="_blank">{{ item.name }} ↗</a><small>{{ item.url }}</small></div>
+        {% else %}
+        <div>
+            {% if panel == 'category' %}<span class="paper-category" data-tone="{{ item.tone }}">{{ item.name }}</span>{% else %}<strong>{{ item.name }}</strong>{% endif %}
+            <small>关联 {{ usage[item.name] }} 篇</small>
+        </div>
+        {% endif %}
+        <form method="post" class="move-item" action="{{ endpoint }}">
+            {{ identity(item) }}
+            <button name="action" value="up" aria-label="上移{{ item.name }}"{% if loop.first %} disabled{% endif %}>↑</button>
+            <button name="action" value="down" aria-label="下移{{ item.name }}"{% if loop.last %} disabled{% endif %}>↓</button>
+        </form>
+    </div>
+    <details class="row-editor" name="item">
+        <summary class="edit-link">编辑</summary>
+        {{ item_form(item) }}
+        {% if not item.is_default and (panel != 'topic' or items|length > 1) %}
+        <form class="remove-item" method="post" action="{{ endpoint }}" data-confirm="确定{{ '合并并' if usage[item.name] }}删除「{{ item.name }}」吗？此操作无法撤销。">
+            {{ identity(item) }}
+            {% if usage[item.name] %}
+            <label>将关联论文合并到
+                <select name="replacement" required>
+                    <option value="">请选择</option>
+                    {% for other in items if other.id != item.id %}<option value="{{ other.name }}">{{ other.name }}</option>{% endfor %}
+                </select>
+            </label>
+            {% endif %}
+            <button name="action" value="delete" class="plain danger">{{ '合并并删除' if usage[item.name] else '删除' }}</button>
+        </form>
+        {% endif %}
+    </details>
+</article>
+{% endfor %}

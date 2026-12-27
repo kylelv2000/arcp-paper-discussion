@@ -1,6 +1,8 @@
 """像素头像分配。已核实的旧资料仅在升级成员表时使用一次。"""
 from secrets import choice
 
+from arcp.publication_fields import https_url
+
 CAT_STYLES = (
     'spectacles', 'orbit', 'wizard', 'sprout', 'beret', 'blossom',
     'pilot', 'crown', 'frog', 'beanie', 'sailor', 'duck',
@@ -33,3 +35,12 @@ LEGACY_PROFILES = (
     dict(name='韩瑞', topic='字符串序列与符号执行', url='https://ailuras.github.io/'),
     dict(name='孔俊杰', topic='', url=''),
 )
+
+
+def profile_fields(form, member=None):
+    """仅解析两项允许成员本人维护的资料，是否公开由管理员决定。"""
+    topic = form.get('topic', member.topic if member else '').strip()
+    if len(topic) > 100:
+        raise ValueError('研究主题不能超过 100 个字符。')
+    homepage = form.get('homepage', member.homepage if member else '').strip(' ')
+    return dict(topic=topic, homepage=https_url(homepage, '个人主页') if homepage else '')

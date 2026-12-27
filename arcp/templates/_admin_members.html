@@ -1,0 +1,76 @@
+{% from "_member.html" import avatar, grade %}
+{% macro member_form(member=None) %}
+<form class="admin-form" method="post" action="{{ url_for('admin.edit_member', id=member.id) if member else url_for('admin.add_member') }}">
+    {{ csrf() }}
+    {% if member %}<input type="hidden" name="profile_version" value="{{ member.profile_version }}">{% endif %}
+    <input type="hidden" name="profile_form" value="1">
+    <label>姓名<input name="name" maxlength="100" value="{{ member.name if member else '' }}" required></label>
+    <label>年级
+        <select name="grade">
+            {% for level in grade_choices %}
+            <option value="{{ level }}"{% if member and member.grade|int == level %} selected{% endif %}>{{ '其他' if level == 9 else level ~ '年级' }}</option>
+            {% endfor %}
+        </select>
+    </label>
+    <label>邮箱（仅内部使用）<input type="email" name="email" maxlength="120" value="{{ member.email or '' if member else '' }}"></label>
+    <label>研究主题<input name="topic" maxlength="100" value="{{ member.topic if member else '' }}"></label>
+    <label class="whole">个人主页<input type="url" name="homepage" maxlength="2048" placeholder="https://" value="{{ member.homepage if member else '' }}"></label>
+    <label class="whole"><input type="checkbox" name="is_public" value="1"{% if not member or member.is_public %} checked{% endif %}> 公开成员资料，并在排班中展示年级</label>
+    <button class="action primary">{{ '保存成员' if member else '添加成员' }}</button>
+</form>
+{% endmacro %}
+<details class="admin-add" name="roster">
+    <summary class="action primary">＋ 添加成员</summary>
+    {{ member_form() }}
+</details>
+<div class="batch-tools">
+    {{ post_button(url_for('admin.reset_member_order_route'), '按年级重置排序', '按年级从高到低、同年级按姓名重新排列成员？') }}
+    <span>下次安排新轮时使用此顺序。</span>
+</div>
+{% for member in members %}
+<article class="member-row">
+    <div class="member-identity">
+        {{ avatar(member, 46) }}
+        <div>
+            <strong>{{ member.name }}</strong> {{ grade(member) }}
+            <small class="{{ 'active-state' if member.is_public }}">{{ '已公开' if member.is_public else '未公开' }}</small>
+            {% if member.email %}<p>{{ member.email }}</p>{% endif %}
+        </div>
+        <form method="post" class="move-item">
+            {{ csrf() }}
+            {% for direction, label in [('up', '上移'),('down','下移')] %}
+            <button formaction="{{ url_for('admin.move_member', id=member.id, direction=direction) }}"
+                    aria-label="{{ label }}{{ member.name }}"{% if (direction == 'up' and member == members[0]) or (direction == 'down' and member == members[-1]) %} disabled{% endif %}>{{ '↑' if direction == 'up' else '↓' }}</button>
+            {% endfor %}
+        </form>
+    </div>
+    <div class="member-actions">
+        <details class="row-editor" name="roster">
+            <summary class="edit-link">编辑成员</summary>
+            {{ member_form(member) }}
+        </details>
+        {% set active = member.id in grants or member.id in email_logins %}
+        {{ post_button(url_for('access.issue', member_id=member.id), '重新生成链接' if member.id in grants else '生成链接',
+            '重新生成后，旧链接和已有会话立即失效，确定继续？' if active else '') }}
+        {% if active %}
+        {{ post_button(url_for('access.revoke', member_id=member.id), '撤销', '确定撤销此成员的链接及已有会话？', 'plain danger') }}
+        {% if member.id in grants %}<small>{{ grants[member.id].expires_at.date() }} 到期 (UTC)</small>{% endif %}
+        {% endif %}
+        {{ post_button(url_for('admin.archive_member', id=member.id), '归档', '归档 ' ~ member.name ~ ' 后将隐藏资料、停止登录、排轮和通知。确定继续？') }}
+        {{ post_button(url_for('admin.delete_member', id=member.id), '删除', '彻底删除 ' ~ member.name ~ ' 后将解除与历史记录的关联，无法撤销。确定删除？', 'plain danger') }}
+    </div>
+</article>
+{% endfor %}
+{% if archived_members %}
+<details class="former-members">
+    <summary>已归档成员（{{ archived_members|length }}）</summary>
+    {% for member in archived_members %}
+    <div class="member-identity">
+        {{ avatar(member, 40) }}
+        <div><strong>{{ member.name }}</strong> {{ grade(member) }}{% if member.email %}<p>{{ member.email }}</p>{% endif %}</div>
+        {{ post_button(url_for('admin.unarchive_member', id=member.id), '恢复') }}
+        {{ post_button(url_for('admin.delete_member', id=member.id), '删除', '确定彻底删除 ' ~ member.name ~ '？', 'plain danger') }}
+    </div>
+    {% endfor %}
+</details>
+{% endif %}

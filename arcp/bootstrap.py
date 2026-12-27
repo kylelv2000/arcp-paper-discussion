@@ -6,9 +6,10 @@
 import os
 from sqlalchemy import MetaData, Table, UniqueConstraint, inspect, select, text
 from sqlalchemy.schema import CreateTable
-from arcp.categories import historical_category
+from arcp.categories import CATEGORIES, historical_category
+from arcp.publications import RESEARCH_TOPICS
 from arcp.extensions import db
-from arcp.models import Member, MeetingConfig, EmailRecipient, Paper
+from arcp.models import Member, MeetingConfig, EmailRecipient, Paper, Publication, SiteItem
 from arcp.models.publication import seed_publications
 from arcp.public_profiles import LEGACY_PROFILES, pick_avatar
 from arcp.services import auto_update_grades
@@ -21,7 +22,7 @@ def ensure_database(app):
         # 在同一 SQLite 写事务里检查、建表和回填。并发启动的进程依次检查。
         db.session.execute(text('BEGIN IMMEDIATE'))
         connection = db.session.connection()
-        had_members_table = inspect(connection).has_table('member')
+        existing_tables = set(inspect(connection).get_table_names())
         db.metadata.create_all(bind=connection)
         migrate_profiles = _ensure_columns()
 
@@ -30,15 +31,39 @@ def ensure_database(app):
             db.session.add(MeetingConfig())
 
         # 首次引入成员表时，从历史数据迁移成员，避免下拉为空、收件人丢失
-        if not had_members_table:
+        if 'member' not in existing_tables:
             _seed_members_from_history()
 
         db.session.flush()
         _bind_existing_owners()
         _initialize_profiles(migrate_profiles)
         seed_publications()
+        if 'site_item' not in existing_tables:
+            _seed_site_items()
         db.session.commit()
         auto_update_grades()
+
+
+def _seed_site_items():
+    """只在建表时导入默认项及旧库自定义值。清空友情链接后重启也不会补回。"""
+    links = (
+        ('SQuARE 研究组', 'https://square16.org/zh/'),
+        ('STAR 软件测试与分析研究室', 'https://star.ios.ac.cn/'),
+        ('马菲菲个人主页', 'https://people.ucas.ac.cn/~feifeima'),
+        ('张健个人主页', 'https://lcs.ios.ac.cn/~zj/zj_chn.html'),
+    )
+    for index, (name, url) in enumerate(links):
+        db.session.add(SiteItem(kind='links', position=index, name=name, url=url))
+    colors = dict(zip(CATEGORIES, ('blue', 'green', 'orange', 'purple', 'teal', 'pink', 'gray')))
+    for kind, column, defaults in (('category', Paper.category, CATEGORIES),
+                                   ('topic', Publication.topic, RESEARCH_TOPICS)):
+        names = list(defaults)
+        for name, in db.session.query(column).distinct().order_by(column):
+            if name and name not in names:
+                names.append(name)
+        for index, name in enumerate(names):
+            tone = colors.get(name, 'gray') if kind == 'category' else None
+            db.session.add(SiteItem(kind=kind, position=index, name=name, tone=tone))
 
 
 def _initialize_profiles(migrate_profiles):
@@ -124,6 +149,9 @@ def _ensure_columns():
     if 'member' not in tables:
         return
     columns = {col['name'] for col in inspector.get_columns('member')}
+    if 'profile_version' not in columns:
+        db.session.execute(text("ALTER TABLE member ADD COLUMN profile_version VARCHAR(32) NOT NULL DEFAULT ''"))
+        db.session.execute(text('UPDATE member SET profile_version=lower(hex(randomblob(16)))'))
     for column, declaration in (
         ('avatar', 'INTEGER'),
         ('topic', "VARCHAR(100) NOT NULL DEFAULT ''"),

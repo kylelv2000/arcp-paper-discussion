@@ -18,16 +18,17 @@
         {% if g.is_admin %}
         <div>
             <label for="presenter">讲解人</label>
-            {% set current = request.form.get('presenter', paper.presenter if paper else '') %}
-            {% set member_names = members | map(attribute='name') | list %}
-            <select id="presenter" name="presenter" required>
-                <option value="" disabled {% if not current %}selected{% endif %}>请选择讲解人</option>
-                {% for member in members %}
-                <option value="{{ member.name }}" {% if member.name == current %}selected{% endif %}>{{ member.name }}（{{ member.grade_label }}）</option>
-                {% endfor %}
-                {% if paper and current == paper.presenter and current not in member_names %}
-                <option value="{{ current }}" selected>{{ current }}（已移除成员）</option>
+            {% set active_ids = members|map(attribute='id')|list %}
+            {% set initial = (paper.owner_id|string if paper.owner_id in active_ids else 'keep') if paper else '' %}
+            {% set current = request.form.get('presenter_id', initial) %}
+            <select id="presenter" name="presenter_id" required>
+                <option value="" disabled{% if not current %} selected{% endif %}>请选择讲解人</option>
+                {% if initial == 'keep' %}
+                <option value="keep"{% if current == 'keep' %} selected{% endif %}>{{ paper.presenter }}（保留原记录）</option>
                 {% endif %}
+                {% for member in members %}
+                <option value="{{ member.id }}"{% if member.id|string == current %} selected{% endif %}>{{ member.name }}（{{ member.grade_label }}{% if paper and member.id == paper.owner_id and member.name != paper.presenter %}，原署名 {{ paper.presenter }}{% endif %}）</option>
+                {% endfor %}
             </select>
         </div>
         {% else %}

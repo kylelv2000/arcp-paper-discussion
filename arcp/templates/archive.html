@@ -16,7 +16,7 @@
             </div>
             <div class="legend category-legend" role="group" aria-label="论文分类图例">
                 {% for category in categories %}
-                <span><i class="block met" data-category="{{ category }}"></i>{{ category }}</span>
+                <span><i class="block met" data-category="{{ category }}" data-tone="{{ category_colors[category] }}"></i>{{ category }}</span>
                 {% endfor %}
                 <span><i class="block vacant"></i>无排期</span>
             </div>
@@ -40,7 +40,7 @@
                             title="{{ label }} · {{ description }}" aria-label="{{ label }} · {{ description }}" aria-pressed="false">
                         <span class="block {{ 'vacant' if week.state == 'empty' else week.state }}" aria-hidden="true">
                             {% for paper in week.papers %}
-                            <i class="paper-color" data-category="{{ paper.category }}"></i>
+                            <i class="paper-color" data-category="{{ paper.category }}" data-tone="{{ category_colors.get(paper.category, 'gray') }}"></i>
                             {% endfor %}
                         </span>
                     </button>
@@ -69,7 +69,7 @@
             <p>点击彩色日期查看对应论文。<br>白色无排期，浅灰色未归档。</p>
         </div>
     </section>
-    <div class="search-bar">
+    <div class="search-bar" id="records">
         <input type="search" id="search" placeholder="搜索论文题目或讲解人" aria-label="搜索论文题目或讲解人" maxlength="200">
         {{ category_filter() }}
         {{ speaker_filter(speakers) }}

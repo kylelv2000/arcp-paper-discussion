@@ -2,17 +2,27 @@
 {% from "_member.html" import avatar, grade %}
 {% block title %}关于我们 · 未来史学派{% endblock %}
 {% block content %}
-<div id="people" class="section-heading"><h1><i class="pixel-icon books" aria-hidden="true"></i>小组成员</h1><span class="rule"></span><span class="tally">{{ speakers|length }} 人</span></div>
+<div id="people" class="section-heading"><h1><i class="pixel-icon books" aria-hidden="true"></i>小组成员</h1><span class="rule"></span>
+    {% if g.member %}<a class="edit-link" data-personal href="{{ url_for('access.personal', _anchor='profile') }}">编辑我的资料</a>{% endif %}
+    {% if g.is_admin %}<a class="edit-link" data-admin href="{{ url_for('admin.internal') }}">成员管理</a>{% endif %}
+    <span class="tally">{{ speakers|length }} 人</span>
+</div>
 <div class="people">
     {% for person in speakers %}
     <article class="person">
         {{ avatar(person) }}
         <h3>{{ person.name }} {{ grade(person) }}</h3>
-        <p>{{ person.topic or ('研究主题待补充' if person.name in past else '首次分享待定') }}</p>
+        {% if person.topic %}<p>{{ person.topic }}</p>{% endif %}
+        {% if person.id in past or person.id in upcoming or person.homepage %}
         <div>
-            {% if person.name in past %}<a href="{{ url_for('main.archive', speaker=person.name) }}">讲解记录 →</a>{% else %}<a href="{{ url_for('main.index') }}">查看排期 →</a>{% endif %}
+            {% if person.id in past %}
+            <a href="{{ url_for('main.archive', member_id=person.id, _anchor='records') }}">讲解记录 →</a>
+            {% elif person.id in upcoming %}
+            <a href="{{ url_for('main.index', _anchor='paper-' ~ upcoming[person.id]) }}">查看排期 →</a>
+            {% endif %}
             {% if person.homepage %}<a href="{{ person.homepage }}" target="_blank" rel="noopener noreferrer">个人主页 ↗</a>{% endif %}
         </div>
+        {% endif %}
     </article>
     {% else %}
     <p class="muted">暂无公开成员。</p>
@@ -26,7 +36,7 @@
     {% if g.is_admin %}
     <div class="pub-entry">
         <a href="{{ url_for('publications.add') }}" class="action primary">＋ 添加发表</a>
-        <a class="edit-link" href="{{ url_for('publications.manage') }}">发表管理</a>
+        <a class="edit-link" data-admin href="{{ url_for('publications.manage') }}">发表管理</a>
     </div>
     {% endif %}
     <div class="pub-tools" hidden>
@@ -44,7 +54,7 @@
     </div>
     {% for pub in publications %}
     <article class="work" id="work-{{ pub.id }}" data-year="{{ pub.year }}" data-topic="{{ pub.topic }}">
-        <div class="venue-info"><span class="venue">{{ pub.venue }} {{ pub.year }}</span><small>{{ pub.topic }}</small></div>
+        <div class="venue-info"><span class="venue" style="--venue-hue: {{ pub.venue_hue }}">{{ pub.venue }} {{ pub.year }}</span><small>{{ pub.topic }}</small></div>
         <div lang="en">
             <h3><a href="{{ pub.url }}" target="_blank" rel="noopener noreferrer">{{ pub.title }}</a></h3>
             <p>{{ pub.authors|join(', ') }}</p>
@@ -52,7 +62,6 @@
         <div class="work-links">
             <a href="{{ pub.url }}" target="_blank" rel="noopener noreferrer">论文 ↗</a>
             {% if pub.code %}<a href="{{ pub.code }}" target="_blank" rel="noopener noreferrer">代码 ↗</a>{% endif %}
-            {% if pub.code_status %}<small>代码{{ pub.code_status }}</small>{% endif %}
             {% if g.is_admin or g.member %}
             <a class="edit-link" href="{{ url_for('publications.edit', id=pub.id) }}" aria-label="编辑发表 · {{ pub.title }}">编辑发表</a>
             {% endif %}
@@ -61,13 +70,14 @@
     {% endfor %}
     <p class="muted empty" hidden>没有找到符合条件的发表记录。</p>
 </section>
+{% if friends %}
 <section class="friends" id="friends">
     <div class="section-heading"><h2>友情链接</h2><span class="rule"></span></div>
     <div class="friend-links">
-        <a class="action" href="https://square16.org/zh/" target="_blank" rel="noopener noreferrer">SQuARE 研究组 ↗</a>
-        <a class="action" href="https://star.ios.ac.cn/" target="_blank" rel="noopener noreferrer">STAR 软件测试与分析研究室 ↗</a>
-        <a class="action" href="https://people.ucas.ac.cn/~feifeima" target="_blank" rel="noopener noreferrer">马菲菲个人主页 ↗</a>
-        <a class="action" href="https://lcs.ios.ac.cn/~zj/zj_chn.html" target="_blank" rel="noopener noreferrer">张健个人主页 ↗</a>
+        {% for link in friends %}
+        <a class="action" href="{{ link.url }}" target="_blank" rel="noopener noreferrer">{{ link.name }} ↗</a>
+        {% endfor %}
     </div>
 </section>
+{% endif %}
 {% endblock %}

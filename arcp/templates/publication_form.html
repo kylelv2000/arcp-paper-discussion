@@ -9,8 +9,8 @@
     <div class="section-heading">
         <h1><i class="pixel-icon books" aria-hidden="true"></i>{{ heading }}</h1>
         <span class="rule"></span>
-        {% if not editing or hidden_entry %}
-        <a href="{{ url_for('publications.manage') }}">返回发表管理 →</a>
+        {% if in_admin or not editing or hidden_entry %}
+        <a href="{{ url_for('publications.manage', _anchor='entry-' ~ paper.id if editing else None) }}">返回发表管理 →</a>
         {% else %}
         <a href="{{ url_for('main.about', _anchor='work-' ~ paper.id) }}">返回发表列表 →</a>
         {% endif %}

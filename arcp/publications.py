@@ -14,7 +14,6 @@ def has_lead_author(authors):
 
 
 # source 为收录论文的公开页面，url 指向论文。topic 由人工根据论文内容选定。
-# 论文原文给出代码链接、但仓库未开放时，在列表中显示访问情况。
 PUBLICATION_CATALOG = (
     dict(
         topic=NEUROSYMBOLIC,
@@ -34,7 +33,6 @@ PUBLICATION_CATALOG = (
         authors=['Weijie Yu', 'Yuhang Dong', 'Feifei Ma'],
         url='https://doi.org/10.18653/2026.emnlp-main.1528',
         code='https://github.com/ejie22/SOLID',
-        code_status='仓库暂无内容',
         source='https://aclanthology.org/2026.emnlp-main.1528/',
     ),
     dict(
@@ -48,7 +46,6 @@ PUBLICATION_CATALOG = (
         ],
         url='https://doi.org/10.18653/2026.emnlp-main.1385',
         code='https://github.com/dongyuhang22/RIGOR',
-        code_status='暂不可访问',
         source='https://aclanthology.org/2026.emnlp-main.1385/',
     ),
     dict(

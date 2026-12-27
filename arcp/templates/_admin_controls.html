@@ -1,0 +1,21 @@
+{% macro csrf() -%}
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+{%- endmacro %}
+
+{% macro post_button(url, label, confirm='', css='plain') %}
+<form class="inline" method="post" action="{{ url }}"{% if confirm %} data-confirm="{{ confirm }}"{% endif %}>
+    {{ csrf() }}
+    <button type="submit" class="{{ css }}">{{ label }}</button>
+</form>
+{% endmacro %}
+
+{% macro filters(groups, search) %}
+<div class="admin-filters" hidden>
+    <div class="filters" role="group" aria-label="按状态筛选">
+        {% for key, text, count in groups %}
+        <button type="button" data-status="{{ key }}" aria-pressed="{{ 'true' if loop.first else 'false' }}">{{ text }} {{ count }}</button>
+        {% endfor %}
+    </div>
+    <input type="search" maxlength="200" placeholder="{{ search }}" aria-label="{{ search }}">
+</div>
+{% endmacro %}

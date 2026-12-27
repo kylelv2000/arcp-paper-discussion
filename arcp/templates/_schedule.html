@@ -24,14 +24,15 @@
 
 {% macro row(paper) %}
 {% set pending = not paper.title or paper.title == '待定' %}
-<article id="paper-{{ paper.id }}" class="paper-row" data-speaker="{{ paper.presenter }}" data-category="{{ paper.category }}" data-pending="{{ 1 if pending else 0 }}">
+<article id="paper-{{ paper.id }}" class="paper-row" data-speaker="{{ paper.presenter }}" data-category="{{ paper.category }}" data-tone="{{ category_colors.get(paper.category, 'gray') }}" data-pending="{{ 1 if pending else 0 }}"
+    {% if speaker_keys is defined %}data-speaker-key="{{ speaker_keys[paper.id] }}"{% endif %}>
     <time datetime="{{ paper.date }}">{{ paper.date.strftime('%m / %d') }} <small>{{ weekdays[paper.date.weekday()] }}</small>
         {% if paper.date.year != today.year and request.endpoint != 'main.archive' %}<small>{{ paper.date.year }}</small>{% endif %}
     </time>
     <strong class="speaker">{{ paper.presenter }}{% if grades is defined %}{{ grade(grades.get(paper.owner_id)) }}{% endif %}</strong>
     <div class="paper-title {{ 'pending' if pending }}">
         {% if paper.category and not (pending and paper.category == '其他') %}
-        <span class="paper-category" data-category="{{ paper.category }}">{{ paper.category }}</span>
+        <span class="paper-category" data-category="{{ paper.category }}" data-tone="{{ category_colors.get(paper.category, 'gray') }}">{{ paper.category }}</span>
         {% endif %}
         {{ '论文题目待定' if pending else paper.title }}
     </div>
@@ -44,7 +45,7 @@
     <select id="{{ key }}" aria-label="{{ label }}"{% if not all_label %} name="{{ key }}" class="form-select"{% endif %}>
         {% if all_label %}<option value="">{{ all_label }}</option>{% endif %}
         {% for value in options %}
-        <option value="{{ value }}"{% if value == selected %} selected{% endif %}>{{ value }}</option>
+        <option value="{{ value }}"{% if value == selected %} selected{% endif %}{% if key == 'category' %} data-tone="{{ category_colors[value] }}"{% endif %}>{{ options[value] if options is mapping else value }}</option>
         {% endfor %}
     </select>
     <button type="button" id="{{ key }}-toggle" class="picker-toggle {{ key }}-toggle" role="combobox"
@@ -66,7 +67,7 @@
 {% endmacro %}
 
 {% macro speaker_filter(speakers) %}
-{{ pixel_picker('speaker', '按讲解人筛选', speakers, '', '全部讲解人') }}
+{{ pixel_picker('speaker', '按讲解人筛选', speakers, selected_speaker|default(''), '全部讲解人') }}
 {% endmacro %}
 
 {% macro category_filter(selected='', form=False) %}

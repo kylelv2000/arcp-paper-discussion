@@ -1,37 +1,40 @@
-{% extends "base.html" %}
-{% block title %}发表管理 · 未来史学派{% endblock %}
-{% block content %}
-<section class="publication-manage">
-    <div class="section-heading">
-        <h1><i class="pixel-icon books"></i>发表管理</h1>
-        <span class="rule"></span>
-        <a class="action primary" href="{{ url_for('publications.add') }}">＋ 添加发表</a>
-    </div>
-    <p class="muted">
-        已登录的组员可编辑公开论文。下架后保留原记录，仅管理员可编辑或恢复。
-        <a href="{{ url_for('main.about', _anchor='publications') }}">查看公开列表 →</a>
-    </p>
+{% extends "_admin.html" %}
+{% from "_admin_controls.html" import post_button, filters %}
+{% set section_title = '论文发表' %}
+{% block tools %}
+<a href="{{ url_for('main.about', _anchor='publications') }}">查看发表 ↗</a>
+<a class="action primary" href="{{ url_for('publications.add', manage=1) }}">＋ 添加发表</a>
+{% endblock %}
+{% block panel %}
+<div class="batch-tools">
+    <span>下架后保留原记录，仅管理员可编辑或恢复。</span>
+    <a data-admin href="{{ url_for('admin.internal', panel='topic') }}">管理发表方向 →</a>
+</div>
+<section data-admin-list aria-label="论文发表">
+    {% set published = papers|selectattr('visible')|list|length %}
+    {{ filters([('', '全部', papers|length), ('published', '已公开', published),
+                ('hidden', '已下架', papers|length - published)], '搜索论文、作者或会议期刊') }}
     {% for paper in papers %}
-    <article class="submission" id="entry-{{ paper.id }}">
-        <div>
-            <div class="submission-info">
-                <span class="venue">{{ paper.venue }} {{ paper.year }}</span>
-                <span>{{ paper.topic }}</span>
-                <span>{{ paper.owner.name if paper.owner else ('初始收录' if paper.source else '管理员维护') }}</span>
-                <strong class="{{ 'danger' if not paper.visible }}">{{ '已公开' if paper.visible else '已下架' }}</strong>
-            </div>
+    <article class="admin-record" id="entry-{{ paper.id }}" data-state="{{ 'published' if paper.visible else 'hidden' }}">
+        <div class="record-label">
+            <span class="venue" style="--venue-hue: {{ paper.venue_hue }}">{{ paper.venue }} {{ paper.year }}</span>
+            <small class="{{ 'active-state' if paper.visible else 'danger' }}">{{ '已公开' if paper.visible else '已下架' }}</small>
+        </div>
+        <div class="record-info">
             <h2><a href="{{ paper.url }}" target="_blank" rel="noopener noreferrer">{{ paper.title }} ↗</a></h2>
             <p>{{ paper.authors|join(', ') }}</p>
+            <p>{{ paper.topic }} · {{ paper.owner.name if paper.owner else ('初始收录' if paper.source else '管理员维护') }}
+                {% if paper.code %} · <a href="{{ paper.code }}" target="_blank" rel="noopener noreferrer">代码 ↗</a>{% endif %}
+            </p>
         </div>
-        <div class="paper-actions">
-            <a href="{{ url_for('publications.edit', id=paper.id) }}">编辑</a>
-            <form method="post" action="{{ url_for('publications.hide' if paper.visible else 'publications.restore', id=paper.id) }}"
-                  data-confirm="确定{{ '下架' if paper.visible else '恢复公开' }}这篇论文吗？">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-                <button type="submit" class="plain {{ 'danger' if paper.visible }}">{{ '下架' if paper.visible else '恢复公开' }}</button>
-            </form>
+        <div class="record-actions">
+            <a class="edit-link" href="{{ url_for('publications.edit', id=paper.id, manage=1) }}" aria-label="编辑发表 · {{ paper.title }}">编辑发表</a>
+            {% set operation = '下架' if paper.visible else '恢复公开' %}
+            {{ post_button(url_for('publications.hide' if paper.visible else 'publications.restore', id=paper.id), operation,
+                         '确定' ~ operation ~ '这篇论文吗？', 'plain danger' if paper.visible else 'plain') }}
         </div>
     </article>
-    {% else %}<p class="muted">还没有提交过论文。</p>{% endfor %}
+    {% else %}<p class="muted">还没有发表记录。</p>{% endfor %}
+    <p class="muted no-match" hidden>没有匹配的发表记录。</p>
 </section>
 {% endblock %}

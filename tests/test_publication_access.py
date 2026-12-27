@@ -175,6 +175,23 @@ class PublicationAccessTest(unittest.TestCase):
             self.assertIsNone(seed.owner_id)
             self.assertEqual(Publication.query.count(), self.seed_count)
 
+    def test_restore_legacy_publication_keeps_code_link_without_status(self):
+        with self.app.app_context():
+            paper = Publication.query.filter_by(code='https://github.com/ejie22/SOLID').one()
+            original = paper.public_fields()
+            self.assertNotIn('code_status', original)
+            paper.edit_history = [dict(version=1, saved_at='2026-12-01 10:00',
+                                       values=dict(original, code_status='旧仓库提示'))]
+            paper.code = ''
+            db.session.commit()
+            path = f'/publications/{paper.id}/edit'
+            version = str(paper.edit_version)
+        response = self.post(self.admin, path, dict(restore='1', edit_version=version))
+        self.assertEqual(response.status_code, 302)
+        page = self.guest.get('/about').text
+        self.assertIn(original['code'], page)
+        self.assertNotIn('旧仓库提示', page)
+
     def test_edit_history_is_bounded_and_keeps_first_version(self):
         self.publish()
         for index in range(13):

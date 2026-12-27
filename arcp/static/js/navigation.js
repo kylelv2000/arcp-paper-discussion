@@ -83,6 +83,9 @@ export function enableNavigation(mountPage) {
         const account = document.querySelector('.account');
         const fresh = doc.querySelector('.account');
         if (!account.isEqualNode(fresh)) account.replaceChildren(...fresh.childNodes);
+        const footer = document.querySelector('.site-footer');
+        const newFooter = doc.querySelector('.site-footer');
+        if (!footer.isEqualNode(newFooter)) footer.replaceWith(newFooter);
         document.querySelectorAll('body > .notice').forEach(notice => notice.remove());
         document.querySelector('main').replaceWith(...doc.querySelectorAll('body > .notice'), main);
         mountPage(page.signal, state?.filters);
@@ -102,7 +105,8 @@ export function enableNavigation(mountPage) {
         pending = request;
         document.querySelector('main').setAttribute('aria-busy', 'true');
         try {
-            const tab = tabs.find(item => item.pathname === url.pathname);
+            const tab = tabs.find(item => item.pathname === url.pathname)
+                || document.querySelector('.account [data-admin]');
             const [response] = await Promise.all([
                 fetch(url, { mode: 'same-origin', cache: 'no-store', signal: request.signal }),
                 loadStyle(tab?.dataset.style),
@@ -156,7 +160,7 @@ export function enableNavigation(mountPage) {
             event.shiftKey || event.altKey || link.target || link.hasAttribute('download')) return;
         const url = new URL(link.href);
         cancelRequest();
-        if (url.origin !== location.origin || !(paths.has(url.pathname) || link.hasAttribute('data-personal'))) return;
+        if (url.origin !== location.origin || !(paths.has(url.pathname) || link.matches('[data-personal], [data-admin]'))) return;
 
         rememberPosition();
         // Let the browser handle in-page anchors, including :target and keyboard focus.

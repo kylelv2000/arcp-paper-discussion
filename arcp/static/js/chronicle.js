@@ -25,6 +25,7 @@ export function mountChronicle(historyStrip, weekStart) {
             const slice = document.createElement('i');
             slice.className = 'paper-color';
             slice.dataset.category = paper.dataset.category;
+            slice.dataset.tone = paper.dataset.tone;
             colors.append(slice);
         }
         return colors;

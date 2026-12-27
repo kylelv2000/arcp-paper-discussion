@@ -1,0 +1,84 @@
+{% extends "_admin.html" %}
+{% from "_admin_controls.html" import csrf, post_button %}
+{% set section_title = '内部信息 · ' ~ panels[panel] %}
+{% block tools %}
+<a href="{{ url_for('main.about') }}">查看关于我们 ↗</a>
+{% endblock %}
+{% block panel %}
+<div class="internal-layout">
+    <nav class="internal-nav" aria-label="内部信息分类">
+        {% for key, label in panels.items() %}
+        <a data-admin href="{{ url_for('admin.internal', panel=key) }}"{% if key == panel %} aria-current="page"{% endif %}>{{ label }}</a>
+        {% endfor %}
+    </nav>
+    <section class="internal-panel" id="{{ panel }}">
+        <div class="section-heading">
+            <h2>{{ panels[panel] }}</h2>
+            {% if panel == 'members' %}<span class="tally">{{ members|length }} 人</span>
+            {% elif panel == 'reimbursements' %}
+            <div class="record-actions">
+                {% if reimbursement_year > 1 %}<a data-admin href="{{ url_for('admin.internal', panel=panel, reimbursement_year=reimbursement_year-1) }}">← 上一年</a>{% endif %}
+                <a data-admin href="{{ url_for('admin.internal', panel=panel) }}">今年</a>
+                {% if reimbursement_year < 9999 %}<a data-admin href="{{ url_for('admin.internal', panel=panel, reimbursement_year=reimbursement_year+1) }}">下一年 →</a>{% endif %}
+            </div>
+            {% endif %}
+        </div>
+        {% if panel == 'members' %}
+            {% include '_admin_members.html' %}
+        {% elif panel in ('links', 'category', 'topic') %}
+            {% include '_admin_items.html' %}
+        {% elif panel == 'meeting' %}
+        <form method="post" action="{{ url_for('admin.update_meeting_config') }}" class="admin-form">
+            {{ csrf() }}
+            <label>每周开会日
+                <select name="weekday">
+                    {% for day in weekday_labels %}<option value="{{ loop.index0 }}"{% if meeting_config.weekday == loop.index0 %} selected{% endif %}>{{ day }}</option>{% endfor %}
+                </select>
+            </label>
+            <button class="action primary">保存开会日</button>
+            <span class="whole">下次安排新轮时生效，已有排期保持不变。</span>
+        </form>
+        <h3>邮件通知</h3>
+        <form method="post" action="{{ url_for('admin.update_email_config') }}" class="admin-form">
+            {{ csrf() }}
+            <label class="whole"><input type="checkbox" name="enabled"{% if email_config.enabled %} checked{% endif %}> 启用邮件通知</label>
+            <label>提前通知
+                <select name="days_before">
+                    {% for day in range(7) %}<option value="{{ day }}"{% if email_config.days_before == day %} selected{% endif %}>{{ day }} 天</option>{% endfor %}
+                </select>
+            </label>
+            <label>通知时间<input type="time" name="notification_time" value="{{ email_config.notification_time.strftime('%H:%M') }}" required></label>
+            <button class="action primary">保存通知设置</button>
+        </form>
+        {% elif panel == 'reimbursements' %}
+        <form method="post" action="{{ url_for('admin.update_reimbursements') }}" class="admin-form">
+            {{ csrf() }}
+            <input type="hidden" name="year" value="{{ reimbursement_year }}">
+            {% set names = members|map(attribute='name')|list %}
+            {% for quarter in range(1,5) %}
+            {% set current = assignments.get(quarter) %}
+            <label>{{ reimbursement_year }} 年 · 第{{ '一二三四'[quarter-1] }}季度
+                <select name="q{{ quarter }}">
+                    <option value="">待安排</option>
+                    {% for member in members %}
+                    <option value="{{ member.name }}"{% if member.name == current %} selected{% endif %}>{{ member.name }}（{{ member.grade_label }}）</option>
+                    {% endfor %}
+                    {% if current and current not in names %}<option value="{{ current }}" selected>{{ current }}（已移除成员）</option>{% endif %}
+                </select>
+            </label>
+            {% endfor %}
+            <button class="action primary">保存报销负责人</button>
+            <a href="{{ url_for('main.reimbursements', year=reimbursement_year) }}">查看报销安排 →</a>
+        </form>
+        {% elif panel == 'password' %}
+        <form method="post" action="{{ url_for('admin.change_admin_password_web') }}" class="admin-form">
+            {{ csrf() }}
+            <label class="whole">当前密码<input type="password" name="current_password" autocomplete="current-password" required></label>
+            <label>新密码<input type="password" name="new_password" minlength="8" autocomplete="new-password" placeholder="至少 8 个字符" required></label>
+            <label>确认新密码<input type="password" name="confirm_password" minlength="8" autocomplete="new-password" required></label>
+            <button class="action primary">修改密码</button>
+        </form>
+        {% endif %}
+    </section>
+</div>
+{% endblock %}

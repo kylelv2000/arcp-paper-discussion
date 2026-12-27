@@ -11,7 +11,10 @@ export function enhancePicker(picker, signal) {
         item.setAttribute('role', 'option');
         item.id = select.id + '-option-' + index;
         item.textContent = option.text;
-        if (select.id === 'category') item.dataset.category = option.value;
+        if (select.id === 'category') {
+            item.dataset.category = option.value;
+            if (option.dataset.tone) item.dataset.tone = option.dataset.tone;
+        }
         item.addEventListener('pointermove', event => {
             if (event.pointerType === 'mouse') highlight(index, false);
         });

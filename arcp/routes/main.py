@@ -2,20 +2,19 @@ import os
 import uuid
 from itertools import groupby
 from datetime import datetime, timedelta
+from sqlalchemy import text
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import load_only
 from sqlalchemy.orm.exc import StaleDataError
 from flask import (
-    Blueprint, g, render_template, redirect, url_for, request, flash,
+    Blueprint, g, has_request_context, render_template, redirect, url_for, request, flash,
     current_app, send_from_directory, abort,
 )
-from arcp.categories import CATEGORIES
 from arcp.chronicle import build_chronicle
 from arcp.oracle import HISTORY_WEEKS, draw
 from arcp.routes.edits import check_version, edit_conflict, restore_revision
-from arcp.publications import RESEARCH_TOPICS
 from arcp.extensions import db
-from arcp.models import Member, Paper, Publication, ReimbursementAssignment, ReimbursementItem, WEEKDAY_LABELS
+from arcp.models import Member, Paper, Publication, SiteItem, ReimbursementAssignment, ReimbursementItem, WEEKDAY_LABELS
 from arcp.services import (
     ordered_members, schedulable_members, next_open_meeting_date, discard_paper_pdf, check_schedule_weeks,
 )
@@ -141,7 +140,16 @@ def _build_reimbursement_export_text(year, quarter, items):
 
 @main_bp.app_context_processor
 def paper_display():
-    return dict(weekdays=WEEKDAY_LABELS, categories=CATEGORIES, today=datetime.now().date())
+    context = dict(weekdays=WEEKDAY_LABELS, today=datetime.now().date())
+    if not has_request_context():
+        return context
+    if request.endpoint != 'main.about':
+        context['has_friends'] = db.session.query(SiteItem.id).filter_by(kind='links').first() is not None
+    if request.endpoint in ('main.index', 'main.archive', 'access.personal', 'main.add_paper',
+                            'main.edit_paper', 'admin.admin_dashboard'):
+        colors = {item.name: item.tone for item in SiteItem.ordered('category')}
+        context.update(categories=tuple(colors), category_colors=colors)
+    return context
 
 
 def _public_members(*fields):
@@ -189,6 +197,18 @@ def archive():
     history = (Paper.query.filter(Paper.date < today)
                .order_by(Paper.date.desc(), Paper.id).all())
     years = [(year, list(group)) for year, group in groupby(history, lambda p: p.date.year)]
+    # 只把公开在册成员的编号用于筛选。未绑定或不公开的旧排期仅展示当时的署名。
+    public = {m.id: m.name for m in _public_members(Member.name)}
+    keys = {}
+    speakers = {}
+    for paper in history:
+        if paper.owner_id in public:
+            key = f'member-{paper.owner_id}'
+            speakers[key] = public[paper.owner_id]
+        else:
+            key = f'name-{paper.presenter}'
+            speakers[key] = paper.presenter + ('（历史）' if paper.presenter in public.values() else '')
+        keys[paper.id] = key
     weeks = build_chronicle(history, today)
     ribbons = [(year, list(group)) for year, group in groupby(weeks, lambda w: w['start'].year)]
     return render_template(
@@ -196,16 +216,24 @@ def archive():
         first_day=history[-1].date if history else None, yesterday=today - timedelta(days=1),
         active_weeks=sum(w['state'] == 'met' for w in weeks),
         empty_weeks=sum(w['state'] in ('gap', 'empty') for w in weeks),
-        speakers=sorted({p.presenter for p in history}),
+        speakers=dict(sorted(speakers.items(), key=lambda item: item[1])), speaker_keys=keys,
+        selected_speaker='member-' + request.args.get('member_id', ''),
     )
 
 
 @main_bp.get('/about')
 def about():
     members = _public_members(Member.name, Member.avatar, Member.topic, Member.homepage).all()
-    past = {name for name, in db.session.query(Paper.presenter)
-            .filter(Paper.date < datetime.now().date()).distinct()}
-    return render_template('about.html', speakers=members, past=past, topics=RESEARCH_TOPICS,
+    today = datetime.now().date()
+    past = {owner for owner, in db.session.query(Paper.owner_id)
+            .filter(Paper.date < today, Paper.owner_id.isnot(None)).distinct()}
+    upcoming = {}
+    for owner, paper_id in (db.session.query(Paper.owner_id, Paper.id)
+                            .filter(Paper.date >= today, Paper.owner_id.isnot(None))
+                            .order_by(Paper.date, Paper.id)):
+        upcoming.setdefault(owner, paper_id)
+    return render_template('about.html', speakers=members, past=past, upcoming=upcoming,
+                           topics=SiteItem.names('topic'), friends=SiteItem.ordered('links').all(),
                            publications=Publication.published().all())
 
 
@@ -291,6 +319,8 @@ def delete_reimbursement_item(id):
 
 
 def _paper_location(paper):
+    if g.is_admin and request.args.get('manage') == '1':
+        return url_for('admin.admin_dashboard', _anchor=f'paper-{paper.id}' if paper else None)
     if not paper:
         return url_for('main.index')
     if request.args.get('personal') == '1' and g.member and g.member.id == paper.owner_id:
@@ -300,18 +330,33 @@ def _paper_location(paper):
     return url_for(endpoint, _anchor=f'paper-{paper.id}')
 
 
-def _read_paper_fields(record, creating):
-    if g.is_admin:
-        presenter = request.form['presenter'].strip()
-        if creating or presenter != record.presenter:
-            owner = Member.query.filter_by(name=presenter, archived=False).first()
-            if not owner or not owner.is_schedulable:
-                raise ValueError('请选择可参与排期的成员')
-            record.presenter = owner.name
-            record.owner_id = owner.id
-    elif set(request.form) - {'csrf_token', 'edit_version', 'date', 'category', 'title'}:
-        abort(403)
+def _set_presenter(record, creating):
+    if 'presenter_id' in request.form:
+        selected = request.form['presenter_id']
+        if not creating and (selected == 'keep' or selected == str(record.owner_id)):
+            return  # 只改论文内容时，保留原署名和归属（包括已离组或未绑定的记录）。
+        member_id = request.form.get('presenter_id', type=int)
+        owner = Member.query.filter_by(id=member_id, archived=False).first()
+    else:
+        # 兼容升级前已打开的管理员表单。
+        presenter = request.form.get('presenter', '').strip()
+        if not creating and presenter == record.presenter:
+            return
+        owner = Member.query.filter_by(name=presenter, archived=False).first()
+    if not owner or not owner.is_schedulable:
+        raise ValueError('请选择可参与排期的成员')
+    record.presenter, record.owner_id = owner.name, owner.id
 
+
+def _read_paper_fields(record, creating):
+    if not g.is_admin and set(request.form) - {'csrf_token', 'edit_version', 'date', 'category', 'title'}:
+        abort(403)
+    category = request.form.get('category', record.category or '其他')
+    if category not in SiteItem.names('category'):
+        raise ValueError('请选择有效的论文分类')
+    if g.is_admin:
+        _set_presenter(record, creating)
+    record.category = category
     if creating or 'date' in request.form:
         try:
             day = datetime.strptime(request.form.get('date', ''), '%Y-%m-%d').date()
@@ -320,10 +365,6 @@ def _read_paper_fields(record, creating):
         if day.year < 1900 or day.year == 9999:
             raise ValueError('请检查组会日期的年份。')
         record.date = day
-    category = request.form.get('category', record.category or '其他')
-    if category not in CATEGORIES:
-        raise ValueError('请选择有效的论文分类')
-    record.category = category
     if 'title' in request.form:
         record.title = request.form['title'].strip()
         if len(record.title) > 200:
@@ -340,6 +381,7 @@ def _paper_form(paper=None):
         old_pdf = new_pdf = record.pdf_filename
         old_date = record.date
         try:
+            db.session.execute(text('BEGIN IMMEDIATE'))
             if not creating:
                 check_version(record)
                 before = record.public_fields()

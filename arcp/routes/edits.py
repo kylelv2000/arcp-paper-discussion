@@ -14,7 +14,7 @@ def check_version(record):
 def edit_conflict():
     db.session.rollback()
     flash('这条记录刚被别人改过。已载入最新内容，请核对后再保存。', 'warning')
-    return redirect(request.path)
+    return redirect(request.path + ('?manage=1' if g.is_admin and request.args.get('manage') == '1' else ''))
 
 
 def restore_revision(record):

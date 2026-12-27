@@ -40,7 +40,7 @@
                     {% set pending = not paper.title or paper.title == '待定' %}
                     <p class="meeting-title{% if pending %} pending{% endif %}">
                         {% if not pending or paper.category != '其他' %}
-                        <span class="paper-category" data-category="{{ paper.category }}">{{ paper.category }}</span>
+                        <span class="paper-category" data-category="{{ paper.category }}" data-tone="{{ category_colors.get(paper.category, 'gray') }}">{{ paper.category }}</span>
                         {% endif %}
                         {{ '论文题目待定' if pending else paper.title }}
                     </p>

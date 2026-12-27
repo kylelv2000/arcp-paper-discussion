@@ -1,5 +1,6 @@
 """已发表的成果。讲解排期独立存放在 Paper。"""
 import unicodedata
+from zlib import adler32
 
 from arcp.extensions import db
 from arcp.models.edit_history import Editable
@@ -19,24 +20,27 @@ class Publication(Editable, db.Model):
     topic = db.Column(db.String(40), nullable=False)
     url = db.Column(db.String(2048), nullable=False)
     code = db.Column(db.String(2048), nullable=False, default='')
-    code_status = db.Column(db.String(60))
     source = db.Column(db.String(2048))
     # 下架保留唯一键，避免同一篇被重复提交而重新公开。
     url_key = db.Column(db.Text, nullable=False, unique=True)
     title_key = db.Column(db.Text, nullable=False, unique=True)
 
+    _public_keys = ('title', 'authors', 'year', 'venue', 'topic', 'url', 'code')
+
+    @property
+    def venue_hue(self):
+        # 不使用随机化的 Python hash，年份及列表顺序不影响色相。
+        name = unicodedata.normalize('NFKC', self.venue).casefold()
+        return adler32(' '.join(name.split()).encode()) % 360
+
     def public_fields(self):
-        return {key: getattr(self, key) for key in
-                ('title', 'authors', 'year', 'venue', 'topic', 'url', 'code', 'code_status')}
+        return {key: getattr(self, key) for key in self._public_keys}
 
     def restore_fields(self, fields):
         self.set_details(fields)
-        self.code_status = fields['code_status']
 
     def set_details(self, fields):
-        if self.code != fields['code']:
-            self.code_status = None
-        for key in ('title', 'authors', 'year', 'venue', 'topic', 'url', 'code'):
+        for key in self._public_keys:
             setattr(self, key, fields[key])
         self.url_key = publication_key(self.url)
         normalized = unicodedata.normalize('NFKC', self.title).casefold()
@@ -54,5 +58,4 @@ def seed_publications():
     for entry in reversed(PUBLICATIONS):
         paper = Publication(source=entry['source'])
         paper.set_details(entry)
-        paper.code_status = entry.get('code_status')
         db.session.add(paper)

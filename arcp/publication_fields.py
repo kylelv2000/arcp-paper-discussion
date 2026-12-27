@@ -73,7 +73,7 @@ def publication_key(url):
     return urlunsplit((parts.scheme, host, path, parts.query, ''))
 
 
-def parse_publication(form, current_year):
+def parse_publication(form, current_year, topics=RESEARCH_TOPICS):
     """验证发表信息，保留作者原始顺序，返回与请求对象无关的新字典。"""
     def field(key, label, limit):
         value = form.get(key, '')
@@ -95,7 +95,7 @@ def parse_publication(form, current_year):
         raise ValueError(f'发表年份须在 1900 至 {current_year} 年之间。')
     venue = field('venue', '会议或期刊', 100)
     topic = form.get('topic')
-    if topic not in RESEARCH_TOPICS:
+    if topic not in topics:
         raise ValueError('请选择有效的研究方向。')
     url = form.get('url', '')
     code = form.get('code', '')
