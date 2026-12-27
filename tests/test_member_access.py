@@ -60,6 +60,10 @@ class MemberAccessTest(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         token = re.search(r'name="csrf_token"\s+value="([^"]+)"', response.text)
         self.assertIsNotNone(token, page)
+        if (page == '/me' and target == '/me/profile') or target.startswith('/admin/member/edit/'):
+            if 'profile_version' not in fields:
+                form = response.text.split(f'action="{target}"', 1)[1].split('</form>', 1)[0]
+                fields['profile_version'] = re.search(r'name="profile_version" value="(\w+)"', form)[1]
         return client.post(target, data={'csrf_token': token[1], **fields})
 
     def issue(self, member_id=1):
@@ -296,6 +300,27 @@ class MemberAccessTest(unittest.TestCase):
         self.post(self.admin, '/admin', '/admin/member/1/revoke')
         self.assertEqual(self.post(member, '/join', url, topic='Expired').status_code, 403)
 
+    def test_member_and_admin_reject_stale_profiles(self):
+        member = self.join(self.issue())
+        edit = '/admin/member/edit/1'
+        old = self.admin.get('/admin/internal').text.split(f'action="{edit}"', 1)[1]
+        version = re.search(r'name="profile_version" value="(\w+)"', old)[1]
+        self.post(member, '/me', '/me/profile', topic='新主题', homepage='https://example.org/new')
+        self.post(self.admin, '/admin/internal', edit, profile_version=version, name='测试甲',
+                  grade='3', email='old@example.test', topic='', homepage='')
+        self.assertIn('本次修改未保存', self.admin.get('/admin/internal').text)
+        current = member.get('/me').text
+        self.assertIn('https://example.org/new', current)
+        version = re.search(r'name="profile_version" value="(\w+)"', current)[1]
+        self.post(self.admin, '/admin/internal', edit, name='测试甲', grade='3',
+                  email='member1@example.test', topic='管理员更新')
+        self.post(member, '/me', '/me/profile', profile_version=version, topic='旧主题')
+        self.assertIn('本次修改未保存', member.get('/me').text)
+        with self.app.app_context():
+            saved = db.session.get(Member, 1)
+            self.assertEqual((saved.grade, saved.topic, saved.homepage),
+                             (3, '管理员更新', 'https://example.org/new'))
+
     def test_record_links_follow_member_ids_not_reused_names(self):
         with self.app.app_context():
             old = db.session.get(Member, 1)
@@ -357,7 +382,7 @@ class MemberAccessTest(unittest.TestCase):
         self.assertNotIn('隐藏组员', self.guest.get('/about').text)
         fields = dict(name='测试甲', grade='3', profile_form='1', is_public='1',
                       topic='逻辑和推理', homepage='https://square16.org/zh/', email='private@example.test')
-        self.post(self.admin, '/admin', '/admin/member/edit/1', **fields)
+        self.post(self.admin, '/admin/internal', '/admin/member/edit/1', **fields)
         about = self.guest.get('/about').text
         self.assertIn('逻辑和推理', about)
         self.assertNotIn('private@example.test', about)
@@ -374,7 +399,7 @@ class MemberAccessTest(unittest.TestCase):
         self.post(self.admin, '/admin', '/admin/member/unarchive/1')
         self.assertIn('逻辑和推理', self.guest.get('/about').text)
         fields.pop('is_public')
-        self.post(self.admin, '/admin', '/admin/member/edit/1', **fields)
+        self.post(self.admin, '/admin/internal', '/admin/member/edit/1', **fields)
         self.assertNotIn('逻辑和推理', self.guest.get('/about').text)
         self.assertNotIn('3年级', self.guest.get('/').text)
 
@@ -542,7 +567,7 @@ class MemberAccessTest(unittest.TestCase):
         self.assertEqual(self.post(self.guest, '/join', '/join', token=token).status_code, 403)
         self.post(self.admin, '/admin', '/admin/member/1/revoke')
         member = self.join(self.email_token())
-        self.post(self.admin, '/admin', '/admin/member/edit/1', name='测试甲', grade='1',
+        self.post(self.admin, '/admin/internal', '/admin/member/edit/1', name='测试甲', grade='1',
                   email='updated@example.test')
         self.assertEqual(member.get('/me').location, '/')
         self.assertFalse(self.request_email())

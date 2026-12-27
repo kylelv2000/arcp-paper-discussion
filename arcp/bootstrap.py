@@ -149,6 +149,9 @@ def _ensure_columns():
     if 'member' not in tables:
         return
     columns = {col['name'] for col in inspector.get_columns('member')}
+    if 'profile_version' not in columns:
+        db.session.execute(text("ALTER TABLE member ADD COLUMN profile_version VARCHAR(32) NOT NULL DEFAULT ''"))
+        db.session.execute(text('UPDATE member SET profile_version=lower(hex(randomblob(16)))'))
     for column, declaration in (
         ('avatar', 'INTEGER'),
         ('topic', "VARCHAR(100) NOT NULL DEFAULT ''"),

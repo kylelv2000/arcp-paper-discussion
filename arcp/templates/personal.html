@@ -6,6 +6,7 @@
 <div class="section-heading"><h1>{{ g.member.name }} 的讲解</h1><a href="{{ url_for('main.reimbursements') }}">我的报销 →</a></div>
 <form id="profile" method="post" action="{{ url_for('access.update_profile') }}">
     <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="profile_version" value="{{ g.member.profile_version }}">
     <div class="profile-heading">
         {{ avatar(g.member, 46) }}
         <div><h2>我的资料</h2>

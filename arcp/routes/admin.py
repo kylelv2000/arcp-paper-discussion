@@ -320,14 +320,14 @@ def edit_member(id):
         flash(str(exc), 'warning')
         return redirect(url_for('admin.internal'))
 
-    if member.name != name or member.email != email:
+    identity_changed = member.name != name or member.email != email
+    if not member.save_profile(request.form.get('profile_version'), name=name, grade=grade,
+                               email=email, **profile):
+        db.session.rollback()
+        flash('成员资料已变动，本次修改未保存。请核对最新资料后重试。', 'warning')
+        return redirect(url_for('admin.internal'))
+    if identity_changed:
         revoke_member(id)
-    member.name = name
-    member.grade = grade
-    member.email = email
-    member.is_public = profile['is_public']
-    member.topic = profile['topic']
-    member.homepage = profile['homepage']
     db.session.commit()
     flash('成员信息已更新', 'success')
     return redirect(url_for('admin.internal'))

@@ -2,6 +2,7 @@
 {% macro member_form(member=None) %}
 <form class="admin-form" method="post" action="{{ url_for('admin.edit_member', id=member.id) if member else url_for('admin.add_member') }}">
     {{ csrf() }}
+    {% if member %}<input type="hidden" name="profile_version" value="{{ member.profile_version }}">{% endif %}
     <input type="hidden" name="profile_form" value="1">
     <label>姓名<input name="name" maxlength="100" value="{{ member.name if member else '' }}" required></label>
     <label>年级

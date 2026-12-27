@@ -179,17 +179,19 @@ def personal():
 
 @access_bp.post('/me/profile')
 def update_profile():
-    if not g.member or request.files or set(request.form) - {'csrf_token', 'topic', 'homepage'}:
+    if not g.member or request.files or set(request.form) - {'csrf_token', 'profile_version', 'topic', 'homepage'}:
         abort(403)
     try:
         fields = profile_fields(request.form, g.member)
     except ValueError as exc:
         flash(str(exc), 'warning')
     else:
-        g.member.topic = fields['topic']
-        g.member.homepage = fields['homepage']
-        db.session.commit()
-        flash('个人资料已保存。', 'success')
+        if g.member.save_profile(request.form.get('profile_version'), **fields):
+            db.session.commit()
+            flash('个人资料已保存。', 'success')
+        else:
+            db.session.rollback()
+            flash('资料已变动，本次修改未保存。请核对最新资料后重试。', 'warning')
     return redirect(url_for('access.personal', _anchor='profile'))
 
 
